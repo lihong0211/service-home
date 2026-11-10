@@ -188,3 +188,20 @@
 ### 注意事项：
 - **提交状态**：本次改动完成时，`service-home`（`routes/ai.py`）和 `doctor-dog-web/apps/ai`（`src/config/routes.tsx`、`src/pages/appHubData.tsx`）里发现另一个进程正在并发修改这几个共享文件（agent 相关的路由重命名/新增 DoctorAgent、ResearchAgent、DisneyServiceAgent、WealthAdvisorAgent 等），改动在同一批文件里交织在一起、无法用 `git add <file>` 干净地只提交本任务的部分，因此本次未执行 git commit/push，需要人工确认后再提交。
 - Tushare `TUSHARE_TOKEN` 已写入 `.env`（gitignore 覆盖，不会入库）。
+
+## [2026-11-10] - 知识图谱页面（阻塞，未提交）
+### 后端实现：新增 service/ai/kg/dashboard.py、tests/test_kg_dashboard.py；routes/ai.py 注册 /ai/kg/overview、/ai/kg/graph、/ai/kg/answer，保留旧 Coze 接口。
+### 前端实现：doctor-dog-web/apps/ai 的页面、请求层、菜单与路由保存在 /private/tmp/kg-ui-stage-20261110，真实前端尚未修改。
+### 测试结果：后端 11 项 unittest 通过；前端 tsc 和生产构建通过，但完整测试 suite 有3项失败待排查；真实数据库、模型和浏览器验证未完成。
+### 注意事项：.env 加载后 DASHSCOPE_API_KEY 为空，依据 AGENTS.md 阻塞规则停止，两个仓库均未提交或推送。完整 routes 导入另有旧模块循环导入。恢复记录见 docs/superpowers/plans/2026-11-10-knowledge-graph-status.md，task.json 未更新。
+
+## [2026-11-10] - AI 配置迁移与知识图谱进度更正
+### 配置迁移：config/ai.py 原有固定值迁入 .env，统一按绝对路径加载，现有启动环境优先。保留已配置的 DASHSCOPE_API_KEY/DASHSCOPE_BASE_URL，补充 DEFAULT_CHAT_MODEL、DEFAULT_EMBEDDING_MODEL、DEFAULT_RERANK_MODEL；原有20余处引用保持兼容并自动采用环境配置。docker-compose.yml 同步更正启动说明。
+### 阻塞更正：之前缺密钥判断过早，密钥原在 ~/.zshrc，交互式 shell 验证可读；此后用户已将密钥配置到 .env。正常 app.app 启动顺序导入成功，无需修复旧模块。
+### 测试结果：配置迁移3项、KG接口15项，共18项后端测试通过；前端临时目录完整18项测试、类型检查与生产构建通过。真实前端文件写入审核及本地服务/浏览器工具仍受阻，尚未完整联调，无提交推送。
+
+## [2026-11-10] - 电影知识图谱页面验收完成
+### 后端实现：新增 overview、graph、answer；保留并复用 ingest/search/merge；修复去重来源优先级、低预算图谱关系裁剪、精确材料优先与回答超时重试。AI配置统一由.env读取。
+### 前端实现：doctor-dog-web/apps/ai 新增知识图谱页面、ECharts图谱、API层和RAG旁菜单；支持图谱搜索/类型/详情、三路并行证据和最终回答。Vite服务器读取根.env的KG_API_KEY并仅为KG代理添加鉴权，页面自动连接。
+### 测试结果：后端18项、前端19项测试通过，真实前端构建通过；Neo4j 100电影/1595实体/2925关系/134社区；1994年7部电影与诺兰并列9.4问答正确；390px无横向溢出，已保存真实截图。
+### 注意事项：本地5174前端与3001后端已启动；密钥未进浏览器或构建产物，.env被忽略；生产静态部署仍需服务器代理鉴权或手动连接。

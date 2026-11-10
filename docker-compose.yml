@@ -11,8 +11,9 @@ services:
       # host.docker.internal 是 Docker Desktop（Mac/Windows）内置的宿主机域名，Linux 需要
       # 额外的 extra_hosts（已在下面加了 host-gateway 兼容）。
       DB_HOST: host.docker.internal
-      # DASHSCOPE_API_KEY 只在 ~/.zshrc 里，不在 .env，用启动命令里 export 的方式传入
-      # （见下方"启动方式"注释），这里留空占位，compose 会用运行时环境变量覆盖。
+      # Neo4j 同样跑在宿主机的 Docker 里（端口映射到宿主机），.env 里写的是 localhost
+      NEO4J_URI: bolt://host.docker.internal:7687
+      # 从项目 .env 或启动环境读取；已导出的同名环境变量优先。
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -22,5 +23,5 @@ services:
       - ./workspace:/app/workspace
     restart: unless-stopped
 
-# 启动方式（DASHSCOPE_API_KEY 只在 zshrc 里，docker compose 读不到，需要显式 source 后再起）：
-#   zsh -ic 'source ~/.zshrc && docker compose up -d --build'
+# 启动方式（Compose 自动读取项目根目录的 .env）：
+#   docker compose up -d --build

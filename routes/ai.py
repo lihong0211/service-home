@@ -175,6 +175,10 @@ from service.ai.showcase.tarot_chat import tarot_read_api
 from service.ai.showcase.music_gen_agent import music_generate_api, music_status_api
 # moss-tts
 from service.ai.media.moss_tts import moss_tts_speech_api, moss_tts_status_api
+# 电影知识图谱（docs/kg-movie）
+from service.ai.kg.ingest import kg_ingest_api
+from service.ai.kg.search import kg_merge_api, kg_search_api
+from service.ai.kg.dashboard import kg_answer_api, kg_graph_api, kg_overview_api
 
 
 async def _dispatch_ai_view(view, request: Request, **path_kwargs):
@@ -456,3 +460,10 @@ def register_ai(router: APIRouter):
     # moss-tts
     _ai_route(router, "/ai/moss-tts/speech", moss_tts_speech_api, ["POST"])
     _ai_route(router, "/ai/moss-tts/status", moss_tts_status_api, ["GET"])
+    # 电影知识图谱（docs/kg-movie）
+    _ai_route(router, "/ai/kg/ingest", kg_ingest_api, ["POST"])
+    _ai_route(router, "/ai/kg/search", kg_search_api, ["POST"])
+    _ai_route(router, "/ai/kg/merge", kg_merge_api, ["POST"])
+    _ai_route(router, "/ai/kg/overview", kg_overview_api, ["GET"])
+    _ai_route(router, "/ai/kg/graph", kg_graph_api, ["GET"])
+    _ai_route(router, "/ai/kg/answer", kg_answer_api, ["POST"])

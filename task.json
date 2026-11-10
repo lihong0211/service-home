@@ -379,6 +379,14 @@
         "routes.tsx + MainLayout.tsx 注册（icon: CustomerServiceOutlined）",
         "注册到 AppHub（标注'需要 Suno API'），npm run build 通过"
       ]
+    },
+    {
+      "id": 26,
+      "name": "电影知识图谱浏览与检索问答",
+      "passes": true,
+      "e2e_test": "已完成：真实图谱、三路检索与回答、环境自动鉴权、桌面及390px",
+      "frontend_repo": "/Users/lihong/Desktop/personal/code/doctor-dog-web",
+      "description": "交互式电影知识图谱浏览、三路检索对比与有依据的最终回答；本地通过服务器代理读取环境密钥自动连接。"
     }
   ]
 }

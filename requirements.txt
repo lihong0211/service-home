@@ -34,6 +34,7 @@ accelerate
 qwen-vl-utils
 av
 dashscope>=1.25.0
+neo4j>=6.0.0
 qwen-agent>=0.0.33
 soundfile>=0.12.0
 # LangChain SQL Agent（Text2SQL，无需手写提示词）

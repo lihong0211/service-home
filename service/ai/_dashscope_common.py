@@ -21,22 +21,24 @@ def get_dashscope_client(timeout: float = REQUEST_TIMEOUT_SECONDS) -> OpenAI:
     return OpenAI(api_key=dashscope_api_key(), base_url=DASHSCOPE_BASE_URL, timeout=timeout)
 
 
-def call_generation_with_retry(*, model: str, messages: list[dict], **kwargs):
+def call_generation_with_retry(*, model: str, messages: list[dict],
+                               request_timeout: float = REQUEST_TIMEOUT_SECONDS,
+                               max_retries: int = MAX_RETRIES, **kwargs):
     """带超时 + 重试的 Generation.call 包装。stream=True 时仅重试「发起调用」这一步，
     一旦开始产出 chunk 就不再重试（避免向调用方重复吐出内容）。"""
     last_exc: Exception | None = None
-    for attempt in range(MAX_RETRIES + 1):
+    for attempt in range(max_retries + 1):
         try:
             return Generation.call(
                 model=model,
                 messages=messages,
                 api_key=dashscope_api_key(),
-                request_timeout=REQUEST_TIMEOUT_SECONDS,
+                request_timeout=request_timeout,
                 **kwargs,
             )
         except Exception as e:  # noqa: BLE001 - 需要捕获 SDK 抛出的各种异常做重试
             last_exc = e
-            if attempt < MAX_RETRIES:
+            if attempt < max_retries:
                 logger.warning("DashScope Generation.call 失败，第 %d 次重试: %s", attempt + 1, e)
                 time.sleep(2**attempt)
     assert last_exc is not None
@@ -63,12 +65,15 @@ def _response_error(resp) -> str:
     return f"{getattr(resp, 'code', '')}: {getattr(resp, 'message', '')}".strip(": ")
 
 
-def call_dashscope_text(prompt: str, model: str = DEFAULT_CHAT_MODEL, system_prompt: str | None = None) -> str:
+def call_dashscope_text(prompt: str, model: str = DEFAULT_CHAT_MODEL, system_prompt: str | None = None,
+                       *, timeout_seconds: float = REQUEST_TIMEOUT_SECONDS,
+                       max_retries: int = MAX_RETRIES) -> str:
     """非流式单轮调用，返回去除首尾空白的文本内容。"""
     messages = ([{"role": "system", "content": system_prompt}] if system_prompt else []) + [
         {"role": "user", "content": prompt}
     ]
-    resp = call_generation_with_retry(model=model, messages=messages, result_format="message")
+    resp = call_generation_with_retry(model=model, messages=messages, result_format="message",
+                                      request_timeout=timeout_seconds, max_retries=max_retries)
     if resp.output is None:
         raise RuntimeError(f"DashScope 调用失败: {_response_error(resp)}")
     return resp.output.choices[0].message.content.strip()
