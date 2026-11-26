@@ -28,9 +28,9 @@
 
 ## Verification results
 
-- Backend: 36 unittest cases passed, including the thread-start failure found during independent review.
+- Backend: 37 unittest cases passed, including the thread-start failure found during independent review.
 - Frontend: 23 tests passed; TypeScript and the Vite production build passed.
-- Live service: launchd restarted PID 44211 as PID 971. Physical footprint dropped from 10.2 GB to 542.3 MB. MOSS status confirms no eager model load.
+- Live service: launchd restarted PID 44211 as PID 971. Physical footprint dropped from 10.2 GB to 542.3 MB. MOSS status confirms no eager model load; online reports availability and loaded reports weight residency, so existing clients can still start synthesis.
 - Public knowledge graph overview still returns 100 movies, 1,595 entities and 2,925 relationships.
 - Actual MPS smoke test in a separate process: 67,108,864 allocated bytes returned to zero after idle expiry. Driver allocations dropped from 1,082,621,952 to 491,520 bytes. The probe used a 0.25-second expiry; the live service retains the default 300 seconds.
 - Frontend changes are included in existing commit 8601ef2 on codex/knowledge-graph-20261110; that commit also contains other work and is left intact.

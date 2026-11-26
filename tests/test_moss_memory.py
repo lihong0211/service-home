@@ -26,8 +26,15 @@ class MossMemoryTests(unittest.TestCase):
         package = types.SimpleNamespace(OnnxTtsRuntime=factory)
         with patch.dict(sys.modules, {"onnx_tts_runtime": package}):
             status = asyncio.run(moss_tts.moss_tts_status_api(None))
-        self.assertFalse(status["online"])
+        self.assertTrue(status["online"])
+        self.assertFalse(status["loaded"])
         factory.assert_not_called()
+
+    def test_uninstalled_runtime_is_offline_without_loading(self):
+        with patch("importlib.util.find_spec", return_value=None):
+            status = asyncio.run(moss_tts.moss_tts_status_api(None))
+        self.assertFalse(status["online"])
+        self.assertFalse(status["loaded"])
 
     def test_transient_initialization_failure_can_retry(self):
         runtime = Mock()

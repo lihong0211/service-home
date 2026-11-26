@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import os
 import gc
+import importlib.util
+import sys
 import tempfile
 import threading
 from io import BytesIO
@@ -186,11 +188,14 @@ async def moss_tts_speech_api(request: Request):
 async def moss_tts_status_api(request: Request):
     """GET /ai/moss-tts/status"""
     if _runtime is not None:
-        return {"online": True, "backend": "onnx", "msg": "模型已加载，就绪"}
+        return {"online": True, "loaded": True, "backend": "onnx", "msg": "模型已加载，就绪"}
     if _runtime_error is not None:
-        return {"online": False, "backend": "onnx", "msg": _runtime_error}
+        return {"online": False, "loaded": False, "backend": "onnx", "msg": _runtime_error}
+    # 兼容旧前端按 online 禁用按钮：已安装但尚未加载时仍可发起首次合成。
+    available = "onnx_tts_runtime" in sys.modules or importlib.util.find_spec("onnx_tts_runtime") is not None
     return {
-        "online": False,
+        "online": available,
+        "loaded": False,
         "backend": "onnx",
-        "msg": "模型尚未加载（首次请求时自动触发，约需 30-60s）",
+        "msg": "模型尚未加载（首次请求时自动触发，约需 30-60s）" if available else "MOSS-TTS-Nano 未安装",
     }
