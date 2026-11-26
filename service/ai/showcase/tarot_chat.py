@@ -3,6 +3,7 @@ import random
 from fastapi import Request
 from fastapi.responses import StreamingResponse
 
+from config.ai import DEFAULT_CHAT_MODEL
 from service.ai._dashscope_common import call_generation_with_retry
 
 MAJOR_ARCANA = [
@@ -88,7 +89,7 @@ async def tarot_read_api(request: Request):
         yield f"data: {json.dumps({'type': 'cards', 'cards': cards_response}, ensure_ascii=False)}\n\n"
 
         resp = call_generation_with_retry(
-            model="qwen-turbo",
+            model=DEFAULT_CHAT_MODEL,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},

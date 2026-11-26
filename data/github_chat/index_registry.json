@@ -7,5 +7,14 @@
     "file_count": 50,
     "chunk_count": 150,
     "indexed_at": "2026-09-09 21:57:15"
+  },
+  "lihong0211_doctor-dog-web": {
+    "index_id": "lihong0211_doctor-dog-web",
+    "owner": "lihong0211",
+    "repo": "doctor-dog-web",
+    "repo_url": "https://github.com/lihong0211/doctor-dog-web",
+    "file_count": 50,
+    "chunk_count": 150,
+    "indexed_at": "2026-09-10 20:12:55"
   }
 }

@@ -137,6 +137,20 @@ rag_chat(question, enable_bm25=True, ...)
   ```
 - `pip install -r requirements.txt` 已包含 `elasticsearch` 客户端，无需单独安装。
 
+**本机实际部署（lihong 的 Mac）**：
+
+- ES 用 Homebrew 装的 `elasticsearch-full 7.17.4`（不是上面的 Docker 8.x），由 `brew services` 开机自启，监听 `127.0.0.1:9200`。RAG 的 BM25 依赖它，**不要停**。
+- Kibana（`kibana-full 7.17.4`，ES 的网页管理后台，`http://localhost:5601`）为省内存（约 600 MB）已于 2026-10-22 用 launchctl 停用并禁止开机自启（`brew services` 会因 `elastic/tap` 未受信任而拒绝执行，所以直接操作 launchd）。RAG 不依赖 Kibana。
+- 需要在网页里看 ES 索引/文档、用 Dev Tools 调查询时再启动：
+  ```bash
+  # 启动（约 30 秒后打开 http://localhost:5601）
+  launchctl enable gui/$(id -u)/homebrew.mxcl.kibana-full
+  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/homebrew.mxcl.kibana-full.plist
+  # 用完关掉
+  launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/homebrew.mxcl.kibana-full.plist
+  launchctl disable gui/$(id -u)/homebrew.mxcl.kibana-full
+  ```
+
 **示例 1：全量同步某个向量库到 ES**
 
 ```bash

@@ -15,7 +15,7 @@ LLM 本质上是一个无状态的文本生成器：它不知道当前时间、�
 
 - **MCP Server**：暴露工具能力的服务端，通过标准化的 `mcpServers` 配置对外声明可用工具，支持 `sse`、`streamable-http` 等传输方式。本项目中，ChatPPT（YOO AI）、DashScope 天气/TTS/STT MCP、高德地图 MCP（`@amap/amap-maps-mcp-server`）都是外部 MCP Server，本项目不实现协议本身，只是协议的**消费方**。
 - **MCP Client**：负责与 MCP Server 建立连接、发现工具列表、发起调用的一方。本项目统一使用 `qwen_agent.agents.Assistant` 作为 MCP Client——把 `mcpServers` 配置塞进 `function_list`，`Assistant` 内部完成协议细节（握手、工具发现、调用编排），业务代码只需要处理消息进出。
-- **Tool Call 循环**：用户消息进入 `Assistant.run()` → LLM（qwen-max/qwen-turbo）推理是否需要调用工具 → 若需要，MCP Client 通过协议向 MCP Server 发起调用并取回结果 → 结果作为 `function` 角色消息回填给 LLM → LLM 继续推理，直到产出面向用户的最终文本。这个循环由 `bot.run(messages)` 以生成器形式逐步 yield，每个 yield 代表流程中的一步（LLM 输出、工具调用请求、工具返回）。
+- **Tool Call 循环**：用户消息进入 `Assistant.run()` → LLM（qwen-max/qwen-plus）推理是否需要调用工具 → 若需要，MCP Client 通过协议向 MCP Server 发起调用并取回结果 → 结果作为 `function` 角色消息回填给 LLM → LLM 继续推理，直到产出面向用户的最终文本。这个循环由 `bot.run(messages)` 以生成器形式逐步 yield，每个 yield 代表流程中的一步（LLM 输出、工具调用请求、工具返回）。
 
 **演进脉络**
 

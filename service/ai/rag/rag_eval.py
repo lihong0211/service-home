@@ -10,7 +10,7 @@ RAGAS 集成：给一次 RAG 问答（query + answer + retrieved contexts，可�
 
 evaluator LLM/embeddings 复用项目已有的 DashScope（OpenAI 兼容）配置，不需要额外的 OpenAI key。
 instructor（RAGAS 内部用它做结构化打分）依赖模型的 function calling 能力，DashScope 的
-qwen-turbo 支持，实测可用；如果换成不支持 function calling 的模型，这里会直接报错。
+qwen-plus 支持，实测可用；如果换成不支持 function calling 的模型，这里会直接报错。
 """
 import asyncio
 import logging

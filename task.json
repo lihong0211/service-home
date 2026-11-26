@@ -56,7 +56,7 @@
       "needs_external_api": false,
       "category": "对话Agent",
       "backend_steps": [
-        "创建 service/ai/travel_agent.py：travel_plan_api(request) 接受 {destination:str, days:int, budget?:str, preferences?:str, travel_style?:str}，构建旅行专家 system prompt，qwen-turbo 流式生成攻略（含每日行程/推荐景点/美食/预算/注意事项），StreamingResponse 返回",
+        "创建 service/ai/travel_agent.py：travel_plan_api(request) 接受 {destination:str, days:int, budget?:str, preferences?:str, travel_style?:str}，构建旅行专家 system prompt，qwen-plus 流式生成攻略（含每日行程/推荐景点/美食/预算/注意事项），StreamingResponse 返回",
         "routes/ai.py 添加 import 和路由：_ai_route(router, '/ai/travel-agent/plan', travel_plan_api, ['POST'])",
         "测试：curl -X POST http://localhost:3000/ai/travel-agent/plan -H 'Content-Type: application/json' -d '{\"destination\":\"京都\",\"days\":3}'"
       ],
@@ -77,7 +77,7 @@
       "needs_external_api": false,
       "category": "对话Agent",
       "backend_steps": [
-        "创建 service/ai/recipe_agent.py：recipe_plan_api(request) 接受 {ingredients:str, servings:int, dietary?:str, cuisine?:str, meal_type?:str}，qwen-turbo 扮演营养师，流式返回食谱（食材清单/步骤/营养信息/烹饪时间）",
+        "创建 service/ai/recipe_agent.py：recipe_plan_api(request) 接受 {ingredients:str, servings:int, dietary?:str, cuisine?:str, meal_type?:str}，qwen-plus 扮演营养师，流式返回食谱（食材清单/步骤/营养信息/烹饪时间）",
         "routes/ai.py 添加路由：_ai_route(router, '/ai/recipe-agent/plan', recipe_plan_api, ['POST'])",
         "测试：curl 用中文食材名测试"
       ],
@@ -96,7 +96,7 @@
       "needs_external_api": false,
       "category": "对话Agent",
       "backend_steps": [
-        "创建 service/ai/health_fitness_agent.py：health_plan_api(request) 接受 {age:int, weight:float, height:float, goal:str, activity_level:str, health_issues?:str}，qwen-turbo 扮演健身教练+营养师，流式返回计划（训练计划/饮食建议/注意事项）",
+        "创建 service/ai/health_fitness_agent.py：health_plan_api(request) 接受 {age:int, weight:float, height:float, goal:str, activity_level:str, health_issues?:str}，qwen-plus 扮演健身教练+营养师，流式返回计划（训练计划/饮食建议/注意事项）",
         "routes/ai.py 添加路由：_ai_route(router, '/ai/health-agent/plan', health_plan_api, ['POST'])",
         "测试：curl 测试基本参数"
       ],
@@ -134,7 +134,7 @@
       "needs_external_api": false,
       "category": "多媒体处理",
       "backend_steps": [
-        "创建 service/ai/speech_trainer.py：speech_analyze_api(request) 接受 multipart 音频文件（mp3/wav/m4a/webm），调用 faster-whisper 转录文字（已有 service/ai/stt.py 可参考），qwen-turbo 分析演讲文本：语速估算（字数/时长）/逻辑结构/用词/开场结尾/改进建议，返回 {transcript:str, word_count:int, duration:float, analysis:{structure_score,language_score,suggestions:[str],strengths:[str],overall_feedback:str}}",
+        "创建 service/ai/speech_trainer.py：speech_analyze_api(request) 接受 multipart 音频文件（mp3/wav/m4a/webm），调用 faster-whisper 转录文字（已有 service/ai/stt.py 可参考），qwen-plus 分析演讲文本：语速估算（字数/时长）/逻辑结构/用词/开场结尾/改进建议，返回 {transcript:str, word_count:int, duration:float, analysis:{structure_score,language_score,suggestions:[str],strengths:[str],overall_feedback:str}}",
         "routes/ai.py 添加路由：_ai_route(router, '/ai/speech-trainer/analyze', speech_analyze_api, ['POST'])",
         "测试：curl -F 'audio=@test-fixtures/test.mp3' http://localhost:3000/ai/speech-trainer/analyze"
       ],
@@ -148,12 +148,12 @@
     {
       "id": 14,
       "name": "博客转播客",
-      "description": "输入博客 URL，newspaper3k 抓取内容，qwen-turbo 生成播客脚本，edge-tts 转语音，参考 awesome-llm-apps/starter_ai_agents/ai_blog_to_podcast_agent（原版需 ElevenLabs，我们用 edge-tts）",
+      "description": "输入博客 URL，newspaper3k 抓取内容，qwen-plus 生成播客脚本，edge-tts 转语音，参考 awesome-llm-apps/starter_ai_agents/ai_blog_to_podcast_agent（原版需 ElevenLabs，我们用 edge-tts）",
       "passes": false,
       "needs_external_api": false,
       "category": "多媒体处理",
       "backend_steps": [
-        "创建 service/ai/blog_podcast.py：blog_to_podcast_api(request) 接受 {url:str, voice?:str}，newspaper3k 抓取博客正文，qwen-turbo 将文章改写成 800-1200字播客脚本（口语化、有节奏感），edge-tts 生成音频，返回音频文件（StreamingResponse application/octet-stream）；blog_script_api(request) 接受 {url:str} 只返回 {title, original_summary, podcast_script}",
+        "创建 service/ai/blog_podcast.py：blog_to_podcast_api(request) 接受 {url:str, voice?:str}，newspaper3k 抓取博客正文，qwen-plus 将文章改写成 800-1200字播客脚本（口语化、有节奏感），edge-tts 生成音频，返回音频文件（StreamingResponse application/octet-stream）；blog_script_api(request) 接受 {url:str} 只返回 {title, original_summary, podcast_script}",
         "routes/ai.py 添加路由：_ai_route(router, '/ai/blog-podcast/script', blog_script_api, ['POST']) 和 _ai_route(router, '/ai/blog-podcast/audio', blog_to_podcast_api, ['POST'])",
         "测试：curl 用英文技术博客 URL 测试"
       ],
@@ -172,7 +172,7 @@
       "needs_external_api": false,
       "category": "数据分析",
       "backend_steps": [
-        "创建 service/ai/data_viz.py：data_viz_api(request) 接受 multipart（csv 文件 + question:str），pandas 读取 CSV，qwen-turbo 根据数据结构+问题生成 matplotlib 代码，在沙箱环境执行（exec），将图表保存为 PNG base64 返回；data_viz_columns_api(request) 接受 multipart CSV 返回列名列表",
+        "创建 service/ai/data_viz.py：data_viz_api(request) 接受 multipart（csv 文件 + question:str），pandas 读取 CSV，qwen-plus 根据数据结构+问题生成 matplotlib 代码，在沙箱环境执行（exec），将图表保存为 PNG base64 返回；data_viz_columns_api(request) 接受 multipart CSV 返回列名列表",
         "routes/ai.py 添加路由：_ai_route(router, '/ai/data-viz/columns', data_viz_columns_api, ['POST']) 和 _ai_route(router, '/ai/data-viz/chart', data_viz_api, ['POST'])",
         "测试：curl 上传 sample_data.csv 并描述'画柱状图'"
       ],
@@ -210,7 +210,7 @@
       "needs_external_api": false,
       "category": "对话Agent",
       "backend_steps": [
-        "创建 service/ai/finance_coach.py：finance_plan_api(request) 接受 {monthly_income:float, monthly_expenses:float, savings_goal:float, debt?:float, investment_risk?:str, financial_goals:str}，qwen-turbo 扮演专业财务顾问，流式返回：支出分析/储蓄建议/投资组合/债务管理/3/5/10年规划",
+        "创建 service/ai/finance_coach.py：finance_plan_api(request) 接受 {monthly_income:float, monthly_expenses:float, savings_goal:float, debt?:float, investment_risk?:str, financial_goals:str}，qwen-plus 扮演专业财务顾问，流式返回：支出分析/储蓄建议/投资组合/债务管理/3/5/10年规划",
         "routes/ai.py 添加路由：_ai_route(router, '/ai/finance-coach/plan', finance_plan_api, ['POST'])",
         "测试：curl 用示例数据测试"
       ],
@@ -229,7 +229,7 @@
       "needs_external_api": false,
       "category": "对话Agent",
       "backend_steps": [
-        "创建 service/ai/mental_wellbeing.py：wellbeing_chat_api(request) 接受 {message:str, session_id?:str, mood?:str}，qwen-turbo system prompt：专业心理咨询师，温暖共情，非诊断建议，必要时引导专业帮助，流式返回",
+        "创建 service/ai/mental_wellbeing.py：wellbeing_chat_api(request) 接受 {message:str, session_id?:str, mood?:str}，qwen-plus system prompt：专业心理咨询师，温暖共情，非诊断建议，必要时引导专业帮助，流式返回",
         "routes/ai.py 添加路由：_ai_route(router, '/ai/wellbeing/chat', wellbeing_chat_api, ['POST'])",
         "测试：curl 用情绪相关对话测试"
       ],
@@ -243,13 +243,13 @@
     {
       "id": 19,
       "name": "AI象棋对弈",
-      "description": "用户与 AI 下棋，python-chess 管理棋盘状态，qwen-turbo/ollama 决策走法，参考 awesome-llm-apps/advanced_ai_agents/autonomous_game_playing_agent_apps/ai_chess_agent",
+      "description": "用户与 AI 下棋，python-chess 管理棋盘状态，qwen-plus/ollama 决策走法，参考 awesome-llm-apps/advanced_ai_agents/autonomous_game_playing_agent_apps/ai_chess_agent",
       "passes": false,
       "needs_external_api": false,
       "category": "游戏娱乐",
       "backend_steps": [
         "pip install python-chess",
-        "创建 service/ai/chess_game.py：chess_new_api(request) 创建新游戏返回 {game_id, fen, board_svg}；chess_move_api(request) 接受 {game_id, move:str(UCI格式)}，验证移动合法性，应用后让 AI（qwen-turbo，给出当前 FEN 让其选最佳走法）走棋，返回 {fen, ai_move, board_svg, game_over, winner}",
+        "创建 service/ai/chess_game.py：chess_new_api(request) 创建新游戏返回 {game_id, fen, board_svg}；chess_move_api(request) 接受 {game_id, move:str(UCI格式)}，验证移动合法性，应用后让 AI（qwen-plus，给出当前 FEN 让其选最佳走法）走棋，返回 {fen, ai_move, board_svg, game_over, winner}",
         "游戏状态存内存 dict（game_id → chess.Board），board_svg 用 chess.svg.board() 返回 SVG 字符串",
         "routes/ai.py 添加路由：_ai_route(router, '/ai/chess/new', chess_new_api, ['POST']) 和 _ai_route(router, '/ai/chess/move', chess_move_api, ['POST'])",
         "测试：curl 创建新游戏，走一步 e2e4"
@@ -269,7 +269,7 @@
       "needs_external_api": false,
       "category": "游戏娱乐",
       "backend_steps": [
-        "创建 service/ai/negotiation_simulator.py：negotiation_chat_api(request) 接受 {message:str, session_id:str, scenario:str, user_role:str, ai_role:str}，qwen-turbo 扮演 ai_role 角色，根据谈判场景和对话历史流式回复，语气根据情况变化（强硬/妥协/坚持）",
+        "创建 service/ai/negotiation_simulator.py：negotiation_chat_api(request) 接受 {message:str, session_id:str, scenario:str, user_role:str, ai_role:str}，qwen-plus 扮演 ai_role 角色，根据谈判场景和对话历史流式回复，语气根据情况变化（强硬/妥协/坚持）",
         "routes/ai.py 添加路由：_ai_route(router, '/ai/negotiation/chat', negotiation_chat_api, ['POST'])",
         "测试：curl 用'买车'场景测试"
       ],
@@ -288,7 +288,7 @@
       "needs_external_api": false,
       "category": "娱乐体验",
       "backend_steps": [
-        "创建 service/ai/tarot_chat.py：tarot_read_api(request) 接受 {question:str, spread_type?:str}，内置78张塔罗牌数据（大阿卡纳+小阿卡纳名称和含义），随机抽 1/3/5 张牌，qwen-turbo 根据牌面象征和问题给出解读，流式返回（包含抽到的牌名）",
+        "创建 service/ai/tarot_chat.py：tarot_read_api(request) 接受 {question:str, spread_type?:str}，内置78张塔罗牌数据（大阿卡纳+小阿卡纳名称和含义），随机抽 1/3/5 张牌，qwen-plus 根据牌面象征和问题给出解读，流式返回（包含抽到的牌名）",
         "routes/ai.py 添加路由：_ai_route(router, '/ai/tarot/read', tarot_read_api, ['POST'])",
         "测试：curl 用问题测试"
       ],
@@ -326,7 +326,7 @@
       "needs_external_api": false,
       "category": "对话Agent",
       "backend_steps": [
-        "创建 service/ai/startup_trend.py：startup_analyze_api(request) 接受 {idea:str, industry?:str, target_market?:str}，qwen-turbo 扮演创业分析师，分析：市场规模/竞争格局/技术趋势/切入点建议/潜在风险/建议下一步，流式返回完整分析报告",
+        "创建 service/ai/startup_trend.py：startup_analyze_api(request) 接受 {idea:str, industry?:str, target_market?:str}，qwen-plus 扮演创业分析师，分析：市场规模/竞争格局/技术趋势/切入点建议/潜在风险/建议下一步，流式返回完整分析报告",
         "routes/ai.py 添加路由：_ai_route(router, '/ai/startup-trend/analyze', startup_analyze_api, ['POST'])",
         "测试：curl 用'AI写作工具'作为 idea 测试"
       ],
@@ -348,7 +348,7 @@
       "api_docs": "service/ai/gmail_chat.py 中需要 GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET 环境变量，使用 google-auth-oauthlib 完成 OAuth 流程，google-api-python-client 访问 Gmail API",
       "backend_steps": [
         "pip install google-auth-oauthlib google-api-python-client",
-        "创建 service/ai/gmail_chat.py：gmail_auth_api(request) 返回 OAuth 授权 URL；gmail_callback_api(request) 处理回调获取 access_token；gmail_list_api(request) 列出最近邮件；gmail_summarize_api(request) 接受 {message_id} 用 qwen-turbo 生成摘要；gmail_reply_api(request) 接受 {message_id, intent} 生成回复草稿",
+        "创建 service/ai/gmail_chat.py：gmail_auth_api(request) 返回 OAuth 授权 URL；gmail_callback_api(request) 处理回调获取 access_token；gmail_list_api(request) 列出最近邮件；gmail_summarize_api(request) 接受 {message_id} 用 qwen-plus 生成摘要；gmail_reply_api(request) 接受 {message_id, intent} 生成回复草稿",
         "routes/ai.py 添加路由（5条）",
         "不测试，记录到 docs/service_ai/gmail_setup.md"
       ],

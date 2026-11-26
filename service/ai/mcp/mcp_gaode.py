@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 from typing import Any, Iterator, List, Optional
+import anyio.to_thread
 import dashscope
 from qwen_agent.agents import Assistant
 
@@ -14,6 +15,7 @@ from fastapi import Request
 from fastapi.responses import StreamingResponse
 
 from utils.http_body import read_json_optional
+from service.ai.mcp._local_mcp_common import _iter_sync_stream
 
 dashscope.api_key = os.getenv("DASHSCOPE_API_KEY")
 AMAP_MAPS_API_KEY = os.getenv("AMAP_MAPS_API_KEY")
@@ -202,7 +204,7 @@ def run_mcp_gaode_chat_stream(messages: List[dict]) -> Iterator[str]:
 
 async def mcp_gaode_info_api(request: Request):
     try:
-        data = get_mcp_gaode_info()
+        data = await anyio.to_thread.run_sync(get_mcp_gaode_info)
         return {"code": 0, "msg": "ok", "data": data}
     except Exception as e:
         return ({"code": 500, "msg": str(e), "data": None}, 500)
@@ -214,13 +216,8 @@ async def mcp_gaode_chat_stream_api(request: Request):
     if not messages:
         return ({"code": 400, "msg": "请提供 messages", "data": None}, 400)
     try:
-
-        def generate():
-            for line in run_mcp_gaode_chat_stream(messages):
-                yield line
-
         return StreamingResponse(
-            generate(),
+            _iter_sync_stream(run_mcp_gaode_chat_stream(messages)),
             media_type="application/x-ndjson",
             headers={"X-Accel-Buffering": "no"},
         )

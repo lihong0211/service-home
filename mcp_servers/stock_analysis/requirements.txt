@@ -1,0 +1,6 @@
+mcp>=1.26.0
+tushare
+pandas
+numpy
+statsmodels
+prophet

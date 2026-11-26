@@ -68,6 +68,27 @@ async def lifespan(app: FastAPI):
             )
             print(f"[BG] {label} started", flush=True)
 
+    # service/ai/mcp/mcp_*.py 里新增的 5 个本地 MCP 集成，各自指向下面这些独立的
+    # streamable-http MCP Server 子进程（mcp_servers/*/server.py，见其 README 对应模块的
+    # showcase 拆分说明）。跟上面的 A2A 子代理是同一种"应用启动时拉子进程、按端口通信"模式。
+    for rel_path, label, port in [
+        ("mcp_servers/stock_analysis/server.py", "MCP-Stock  :8010", 8010),
+        ("mcp_servers/web_scraper/server.py", "MCP-Scraper:8011", 8011),
+        ("mcp_servers/data_analysis/server.py", "MCP-DataAn :8012", 8012),
+        ("mcp_servers/resume_matcher/server.py", "MCP-Resume :8013", 8013),
+        ("mcp_servers/news_agent/server.py", "MCP-News   :8014", 8014),
+    ]:
+        script = root / rel_path
+        if script.exists():
+            _kill_stale_listener(port)
+            subprocess.Popen(
+                [sys.executable, str(script), "--http", "--port", str(port)],
+                cwd=str(script.parent),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            print(f"[BG] {label} started", flush=True)
+
     try:
         # 本地模型仅在首次请求时加载，避免空闲服务预先占用模型内存。
         yield

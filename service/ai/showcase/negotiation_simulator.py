@@ -2,6 +2,7 @@ import json
 from fastapi import Request
 from fastapi.responses import StreamingResponse
 
+from config.ai import DEFAULT_CHAT_MODEL
 from service.ai._dashscope_common import call_generation_with_retry
 
 SCENARIOS = {
@@ -71,7 +72,7 @@ async def negotiation_chat_api(request: Request):
 
     def generate():
         resp = call_generation_with_retry(
-            model="qwen-turbo",
+            model=DEFAULT_CHAT_MODEL,
             messages=messages,
             stream=True,
             result_format="message",

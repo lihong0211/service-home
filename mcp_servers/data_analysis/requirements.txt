@@ -1,0 +1,6 @@
+mcp>=1.26.0
+duckdb
+pandas
+dashscope
+openpyxl
+xlrd

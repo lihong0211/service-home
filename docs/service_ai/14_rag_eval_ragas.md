@@ -93,7 +93,7 @@ RAGAS 同时提供 `TestsetGenerator`，能基于知识库原文自动合成"问
 
 **关键设计原则**
 
-1. **evaluator 与业务 LLM 复用同一套凭据**：`_get_evaluator()` 用项目已有的 DashScope 配置（`DEFAULT_CHAT_MODEL=qwen-turbo`、`DEFAULT_EMBEDDING_MODEL=text-embedding-v4`）初始化 RAGAS 的 `llm_factory`/`embedding_factory`，不引入新的第三方依赖或密钥管理。
+1. **evaluator 与业务 LLM 复用同一套凭据**：`_get_evaluator()` 用项目已有的 DashScope 配置（`DEFAULT_CHAT_MODEL=qwen-plus`、`DEFAULT_EMBEDDING_MODEL=text-embedding-v4`）初始化 RAGAS 的 `llm_factory`/`embedding_factory`，不引入新的第三方依赖或密钥管理。
 2. **失败隔离到最小粒度**：单个指标失败不拖垮整批打分（`evaluate_sample` 内部逐指标 try/except），单条测试集失败不拖垮整批回归评测（`_batch_evaluate_async` 内部逐条 try/except）。
 3. **合成数据只作起点，不当金标准**：模块注释和接口文档反复强调 `_generate_testset` 产出的 `ground_truth` 是模型合成的，正式当团队基准前建议人工过一遍——这也是为什么要单独提供 `create/update/delete_testset_item_api` 这套人工介入的 CRUD。
 4. **中文优先**：知识库源文档是中文场景，因此测试集生成、prompt 都做了针对性中文适配，而不是直接使用 RAGAS 默认的英文模板。

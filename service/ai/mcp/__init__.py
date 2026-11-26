@@ -28,6 +28,32 @@ from service.ai.mcp.mcp_stt import (
     mcp_stt_chat_api,
     mcp_stt_chat_stream_api,
 )
+from service.ai.mcp.mcp_stock import (
+    mcp_stock_info_api,
+    mcp_stock_chat_api,
+    mcp_stock_chat_stream_api,
+)
+from service.ai.mcp.mcp_scraper import (
+    mcp_scraper_info_api,
+    mcp_scraper_chat_api,
+    mcp_scraper_chat_stream_api,
+)
+from service.ai.mcp.mcp_data_analysis import (
+    mcp_data_analysis_info_api,
+    mcp_data_analysis_chat_api,
+    mcp_data_analysis_chat_stream_api,
+)
+from service.ai.mcp.mcp_resume import (
+    mcp_resume_info_api,
+    mcp_resume_chat_api,
+    mcp_resume_chat_stream_api,
+)
+from service.ai.mcp.mcp_news import (
+    mcp_news_info_api,
+    mcp_news_chat_api,
+    mcp_news_chat_stream_api,
+)
+from service.ai.mcp.mcp_proxy import mcp_public_proxy_api
 
 __all__ = [
     "mcp_gaode_info_api",
@@ -49,4 +75,20 @@ __all__ = [
     "mcp_stt_info_api",
     "mcp_stt_chat_api",
     "mcp_stt_chat_stream_api",
+    "mcp_stock_info_api",
+    "mcp_stock_chat_api",
+    "mcp_stock_chat_stream_api",
+    "mcp_scraper_info_api",
+    "mcp_scraper_chat_api",
+    "mcp_scraper_chat_stream_api",
+    "mcp_data_analysis_info_api",
+    "mcp_data_analysis_chat_api",
+    "mcp_data_analysis_chat_stream_api",
+    "mcp_resume_info_api",
+    "mcp_resume_chat_api",
+    "mcp_resume_chat_stream_api",
+    "mcp_news_info_api",
+    "mcp_news_chat_api",
+    "mcp_news_chat_stream_api",
+    "mcp_public_proxy_api",
 ]

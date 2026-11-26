@@ -47,6 +47,22 @@ from service.ai.mcp import (
     mcp_stt_info_api,
     mcp_stt_chat_api,
     mcp_stt_chat_stream_api,
+    mcp_stock_info_api,
+    mcp_stock_chat_api,
+    mcp_stock_chat_stream_api,
+    mcp_scraper_info_api,
+    mcp_scraper_chat_api,
+    mcp_scraper_chat_stream_api,
+    mcp_data_analysis_info_api,
+    mcp_data_analysis_chat_api,
+    mcp_data_analysis_chat_stream_api,
+    mcp_resume_info_api,
+    mcp_resume_chat_api,
+    mcp_resume_chat_stream_api,
+    mcp_news_info_api,
+    mcp_news_chat_api,
+    mcp_news_chat_stream_api,
+    mcp_public_proxy_api,
 )
 from service.ai.showcase.function_call import (
     function_calling_info_api,
@@ -392,6 +408,24 @@ def register_ai(router: APIRouter):
     _ai_route(router, "/ai/mcp-stt/info", mcp_stt_info_api, ["GET"])
     _ai_route(router, "/ai/mcp-stt/chat", mcp_stt_chat_api, ["POST"])
     _ai_route(router, "/ai/mcp-stt/chat-stream", mcp_stt_chat_stream_api, ["POST"])
+    _ai_route(router, "/ai/mcp-stock/info", mcp_stock_info_api, ["GET"])
+    _ai_route(router, "/ai/mcp-stock/chat", mcp_stock_chat_api, ["POST"])
+    _ai_route(router, "/ai/mcp-stock/chat-stream", mcp_stock_chat_stream_api, ["POST"])
+    _ai_route(router, "/ai/mcp-scraper/info", mcp_scraper_info_api, ["GET"])
+    _ai_route(router, "/ai/mcp-scraper/chat", mcp_scraper_chat_api, ["POST"])
+    _ai_route(router, "/ai/mcp-scraper/chat-stream", mcp_scraper_chat_stream_api, ["POST"])
+    _ai_route(router, "/ai/mcp-data-analysis/info", mcp_data_analysis_info_api, ["GET"])
+    _ai_route(router, "/ai/mcp-data-analysis/chat", mcp_data_analysis_chat_api, ["POST"])
+    _ai_route(router, "/ai/mcp-data-analysis/chat-stream", mcp_data_analysis_chat_stream_api, ["POST"])
+    _ai_route(router, "/ai/mcp-resume/info", mcp_resume_info_api, ["GET"])
+    _ai_route(router, "/ai/mcp-resume/chat", mcp_resume_chat_api, ["POST"])
+    _ai_route(router, "/ai/mcp-resume/chat-stream", mcp_resume_chat_stream_api, ["POST"])
+    _ai_route(router, "/ai/mcp-news/info", mcp_news_info_api, ["GET"])
+    _ai_route(router, "/ai/mcp-news/chat", mcp_news_chat_api, ["POST"])
+    _ai_route(router, "/ai/mcp-news/chat-stream", mcp_news_chat_stream_api, ["POST"])
+    # 公网 MCP 反向代理：外部 MCP 客户端（Claude Desktop / OpenClaw 等）直连
+    # https://home.doctor-dog.com/mcp/{service}，见 service/ai/mcp/mcp_proxy.py
+    _ai_route(router, "/mcp/{service}", mcp_public_proxy_api, ["GET", "POST", "DELETE"], ["service"], {"service": str})
     _ai_route(router, "/ai/a2a/chain", a2a_chain_api, ["POST"])
     _ai_route(router, "/ai/a2a/chain/resume", a2a_chain_resume_api, ["POST"])
     _ai_route(router, "/ai/a2a/chain/stream", a2a_chain_stream_api, ["POST"])

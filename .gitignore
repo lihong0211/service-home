@@ -77,3 +77,4 @@ service/ai/demos/
 .understand-anything/tmp/
 .understand-anything/.trash-*/
 
+.gstack/

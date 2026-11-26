@@ -71,9 +71,11 @@ def _get_llm() -> ChatOpenAI:
 class DoctorState(TypedDict):
     messages: Annotated[list, add_messages]  # 自动追加，保留完整对话历史
     patient_info: Dict[str, Any]  # 结构化患者信息，逐轮累积
-    collection_phase: str  # "collecting" | "completed"
+    collection_phase: str  # "collecting" | "confirming" | "completed"
     turn_count: int  # 已问诊轮次
     assessment: Optional[str]  # 最终诊断报告
+    has_new_info_this_turn: bool  # 本轮是否提取到了新字段（confirming 阶段用来判断患者是确认还是补充）
+    field_stuck_counts: Dict[str, int]  # 每个字段"连续排在缺失列表最前面却没被填上"的轮次数，够阈值就强制换话题
 
 
 # ---------------------------------------------------------------------------
@@ -118,7 +120,13 @@ _FIELD_LABELS: Dict[str, str] = {
     "family_history": "家族史",
 }
 
-_EMPTY_VALUES = {"", "none", "null", "未知", "不详", "无", "没有"}
+_EMPTY_VALUES = {"", "none", "null", "未知", "不详"}
+"""
+只排除"没真正回答/提取不出来"这类占位值。"无"/"没有" 不能算在里面——患者说"没有过敏"
+"无用药"是明确回答了这个问题，只是答案是否定的，跟"这个问题还没问过/没答"是两回事。
+之前把两者混在一起，导致 current_medications/allergies 这类字段只要答案是"无"就被
+判定成"没填"，important_ok 永远凑不齐两个字段，会话卡在 collecting 直到硬顶格 10 轮。
+"""
 
 
 def _is_filled(value: Any) -> bool:
@@ -148,17 +156,25 @@ def _backfill_onset_from_duration(patient_info: dict) -> None:
         patient_info["symptom_onset"] = duration if duration.endswith(("前", "以前")) else f"{duration}前"
 
 
+_MIN_TURNS_BEFORE_ASSESSMENT = 6  # 真实问诊不可能几句话就下诊断，即使字段"看起来"都填满了也要撑够这么多轮
+
+
 def _is_info_sufficient(patient_info: dict, turn_count: int) -> bool:
     """
     判断是否可进入诊断阶段：
-    - 所有 critical 字段已填 + important 字段至少 1 个已填，或
+    - 所有 critical 字段 + 所有 important 字段 + 至少 2 个 optional 字段已填，且已问诊 >= 6 轮，或
     - 已问诊 10 轮以上（避免无限循环）
+
+    之前的版本是"critical 全填 + important 至少 1 个"就放行，完全没有轮次下限——一旦某个
+    字段被误抽取"凑"上了（比如把痰的颜色错填进了 severity），4 轮就能触发生成诊断，明显信息
+    收集不足。现在提高到 important 全填 + optional 至少 2 个，并且强制至少问够
+    _MIN_TURNS_BEFORE_ASSESSMENT 轮，避免单次抽取错误就让问诊过早收尾。
     """
     critical_ok = all(_is_filled(patient_info.get(f)) for f in _CRITICAL_FIELDS)
-    important_filled = sum(
-        1 for f in _IMPORTANT_FIELDS if _is_filled(patient_info.get(f))
-    )
-    return (critical_ok and important_filled >= 1) or turn_count >= 10
+    important_ok = all(_is_filled(patient_info.get(f)) for f in _IMPORTANT_FIELDS)
+    optional_filled = sum(1 for f in _OPTIONAL_FIELDS if _is_filled(patient_info.get(f)))
+    well_covered = critical_ok and important_ok and optional_filled >= 2
+    return (well_covered and turn_count >= _MIN_TURNS_BEFORE_ASSESSMENT) or turn_count >= 10
 
 
 # ---------------------------------------------------------------------------
@@ -182,8 +198,8 @@ _EXTRACT_PROMPT = """你是一位专业医生助手。请从患者最新说的�
 - chief_complaint（主诉/主要症状，用患者自己的语言）
 - symptom_onset（发病时间，如 "昨天下午"、"三天前"）
 - symptom_duration（持续时长，如 "2天"、"断断续续一周"）
-- severity（严重程度描述，如 "剧烈，影响睡眠"、"轻微"）
-- accompanying_symptoms（伴随症状，如 "恶心、低烧"）
+- severity（**仅限**主诉本身的严重/剧烈程度，如 "剧烈，影响睡眠"、"轻微"、"静息状态下也喘"；痰的颜色、部位、性质等描述不属于此字段，不要塞进来）
+- accompanying_symptoms（伴随症状及其性状，如 "恶心、低烧"、"黄色黏痰"、"胸闷"）
 - aggravating_factors（使症状加重的因素）
 - relieving_factors（使症状缓解的因素）
 - past_medical_history（既往病史，如 "高血压病史3年"）
@@ -201,9 +217,15 @@ _ASK_PROMPT = """你是一位经验丰富的全科医生，正在问诊。语气
 
 还未收集的信息（按重要性排列）：
 {missing_fields}
-
+{skip_notice}
 对话历史：
 {history}
+
+你上一轮问的问题：
+{last_question}
+
+患者刚才的回答：
+{latest_patient_reply}
 
 根据上面的信息，提出 1-2 个最关键的问题。
 
@@ -213,6 +235,20 @@ _ASK_PROMPT = """你是一位经验丰富的全科医生，正在问诊。语气
 - 根据上下文灵活判断优先级，如果患者已提到相关信息，顺着追问细节
 - 严格核对"当前已收集的患者信息"（尤其 accompanying_symptoms 里可能已经包含的描述）：只要某个信息点已经出现过，哪怕这次想换一种问法/说法，也绝对不要再问一次
 - 如果患者已经提到静息状态下也喘、说话费力等警示性症状，优先追问该症状的严重程度（能否说完整句子、口唇/指甲有无发紫等），而不是转去问用药史、过敏史、家族史这类次要信息
+- **先判断"患者刚才的回答"有没有正面回应"你上一轮问的问题"**：如果答非所问（比如你问的是气喘严重程度，患者却在说别的），绝对不能把上一轮问题原样或换汤不换药地再问一次——要么换成更具体、更容易正面回答的封闭式问法（给出 2-3 个选项让患者选，而不是开放式提问），要么先简短回应患者刚才说的内容，再自然过渡到新的问题
+- 如果上面出现"⚠️ 跳过提示"，必须严格照办——那是程序按连续未获新信息的轮次数硬算出来的，不是建议
+
+直接输出医生说的话，不要任何前缀或后缀。"""
+
+
+_CONFIRM_PROMPT = """你是一位经验丰富的全科医生，问诊信息已经收集得差不多了，准备给出初步诊断前，
+需要先把了解到的情况跟患者复述一遍，请患者确认。
+
+已收集的患者信息（JSON）：
+{patient_info}
+
+请用自然、口语化的中文把这些信息整理成一段简明的复述（像医生复述病情一样连贯地说出来，不要输出
+JSON、不要用项目符号列表），复述完之后追问一句"以上情况都对吗？还有什么需要补充或者纠正的吗？"
 
 直接输出医生说的话，不要任何前缀或后缀。"""
 
@@ -317,6 +353,14 @@ def _extract_info(state: DoctorState) -> dict:
             latest_msg = _msg_content(m)
             break
 
+    # 提取前先看一眼当前缺失列表最前面的那个字段——按 _ask_questions 的逻辑，上一轮大概率
+    # 就是在问它。等本轮提取完，如果它还是没填上，就给它的连续卡住计数 +1；填上了就清零。
+    pending_field = None
+    _missing_before = _get_missing_fields(patient_info)
+    if _missing_before:
+        pending_field = _missing_before[0]
+
+    before = dict(patient_info)
     if latest_msg:
         try:
             chain = (
@@ -340,19 +384,49 @@ def _extract_info(state: DoctorState) -> dict:
         except Exception:
             pass  # 提取失败不中断流程，下轮继续
 
+    field_stuck_counts = dict(state.get("field_stuck_counts") or {})
+    if pending_field:
+        if _is_filled(patient_info.get(pending_field)):
+            field_stuck_counts.pop(pending_field, None)
+        else:
+            field_stuck_counts[pending_field] = field_stuck_counts.get(pending_field, 0) + 1
+
     return {
         "patient_info": patient_info,
         "turn_count": state.get("turn_count", 0) + 1,
+        # confirming 阶段用它判断患者这轮是"确认无误"还是"又补充了新信息"
+        "has_new_info_this_turn": patient_info != before,
+        "field_stuck_counts": field_stuck_counts,
     }
 
 
 def _check_completeness(
     state: DoctorState,
-) -> Literal["ask_questions", "generate_assessment"]:
-    """条件路由：信息充分则进入诊断，否则继续问诊。"""
-    if _is_info_sufficient(state.get("patient_info") or {}, state.get("turn_count", 0)):
+) -> Literal["ask_questions", "confirm_summary", "generate_assessment"]:
+    """
+    条件路由：
+    - 处于 confirming 阶段（上一轮已经把汇总信息念给患者确认过）：
+        这一轮患者没有补充新字段 → 患者确认无误，生成诊断；
+        补充了新字段 → 回到正常问诊节奏（_ask_questions 会把 phase 重置回 collecting，
+        后续如果再次信息充分会重新进入 confirm_summary，念一遍更新后的汇总）
+    - 否则：信息已充分 → 先复述汇总请患者确认；轮次撑到硬上限（10 轮）则不再确认、直接收尾；
+      信息不足 → 继续问诊
+    """
+    phase = state.get("collection_phase", "collecting")
+    patient_info = state.get("patient_info") or {}
+    turn_count = state.get("turn_count", 0)
+
+    if phase == "confirming":
+        if state.get("has_new_info_this_turn") and turn_count < 10:
+            return "ask_questions"
         return "generate_assessment"
+
+    if _is_info_sufficient(patient_info, turn_count):
+        return "generate_assessment" if turn_count >= 10 else "confirm_summary"
     return "ask_questions"
+
+
+_FIELD_STUCK_THRESHOLD = 2  # 某个字段连续这么多轮排在缺失列表最前面却没被填上，就不再指望模型"自觉"换话题，硬性跳过它
 
 
 def _ask_questions(state: DoctorState) -> dict:
@@ -361,7 +435,35 @@ def _ask_questions(state: DoctorState) -> dict:
     messages = state.get("messages", [])
     missing = _get_missing_fields(patient_info)
 
+    # 按字段单独计数"连续排在缺失列表最前面却没填上"的轮次——不是看整体有没有任何进展
+    # （患者答非所问时往往顺带带出别的字段，导致整体"有进展"，但被反复追问的那个点始终没人回答）。
+    # 够阈值的字段从这轮候选列表里硬性拿掉，逼模型换方向问；如果全都卡住了，没得选，只能继续问。
+    field_stuck_counts = state.get("field_stuck_counts") or {}
+    stuck_fields = [f for f in missing if field_stuck_counts.get(f, 0) >= _FIELD_STUCK_THRESHOLD]
+    non_stuck = [f for f in missing if f not in stuck_fields]
+    skip_notice = ""
+    if stuck_fields and non_stuck:
+        skipped_labels = "、".join(f'"{_FIELD_LABELS.get(f, f)}"' for f in stuck_fields)
+        missing = non_stuck
+        skip_notice = (
+            f"\n⚠️ 跳过提示：{skipped_labels} 已经连续 {_FIELD_STUCK_THRESHOLD} 轮以上没有从患者回答里问出新信息，"
+            f"这一轮**禁止再问这些方向**（哪怕换个问法也不行），改问下面列表里其它缺失信息。\n"
+        )
+
     missing_labels = [_FIELD_LABELS.get(f, f) for f in missing[:6]]
+
+    # 上一轮医生的问题 + 患者刚才的回答，单独喂给模型，让它自己判断有没有答非所问，
+    # 避免"答非所问 → 原样再问一次"这种一字不差的重复（只塞在 history 里模型经常不会主动对照）。
+    last_question = ""
+    for m in reversed(messages):
+        if isinstance(m, AIMessage):
+            last_question = _msg_content(m)
+            break
+    latest_patient_reply = ""
+    for m in reversed(messages):
+        if isinstance(m, HumanMessage):
+            latest_patient_reply = _msg_content(m)
+            break
 
     try:
         chain = ChatPromptTemplate.from_template(_ASK_PROMPT) | _get_llm() | StrOutputParser()
@@ -373,7 +475,10 @@ def _ask_questions(state: DoctorState) -> dict:
                     if missing_labels
                     else "（基本信息已收集完毕）"
                 ),
+                "skip_notice": skip_notice,
                 "history": _build_history_text(messages),
+                "last_question": last_question or "（本轮之前还没问过问题）",
+                "latest_patient_reply": latest_patient_reply or "（暂无）",
             }
         )
     except Exception:
@@ -382,6 +487,23 @@ def _ask_questions(state: DoctorState) -> dict:
     return {
         "messages": [AIMessage(content=reply)],
         "collection_phase": "collecting",
+    }
+
+
+def _confirm_summary(state: DoctorState) -> dict:
+    """信息已收集充分：把汇总复述给患者，请确认或补充，而不是直接生成诊断。"""
+    patient_info = state.get("patient_info") or {}
+    try:
+        chain = ChatPromptTemplate.from_template(_CONFIRM_PROMPT) | _get_llm() | StrOutputParser()
+        reply = chain.invoke(
+            {"patient_info": json.dumps(patient_info, ensure_ascii=False, indent=2)}
+        )
+    except Exception:
+        reply = "您的情况我已经了解得差不多了，以上信息都对吗？还有什么需要补充或者纠正的吗？"
+
+    return {
+        "messages": [AIMessage(content=reply)],
+        "collection_phase": "confirming",
     }
 
 
@@ -431,6 +553,7 @@ def _build_graph():
     workflow = StateGraph(DoctorState)
     workflow.add_node("extract_info", _extract_info)
     workflow.add_node("ask_questions", _ask_questions)
+    workflow.add_node("confirm_summary", _confirm_summary)
     workflow.add_node("generate_assessment", _generate_assessment)
     workflow.set_entry_point("extract_info")
     workflow.add_conditional_edges(
@@ -438,10 +561,12 @@ def _build_graph():
         _check_completeness,
         {
             "ask_questions": "ask_questions",
+            "confirm_summary": "confirm_summary",
             "generate_assessment": "generate_assessment",
         },
     )
     workflow.add_edge("ask_questions", END)
+    workflow.add_edge("confirm_summary", END)
     workflow.add_edge("generate_assessment", END)
     return workflow.compile(checkpointer=_get_doctor_checkpointer())
 

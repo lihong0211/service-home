@@ -120,7 +120,7 @@ BM25/ES 层 (12)
 | 向量检索 | Qdrant（默认）、MySQL 双写 |
 | 关键词检索（BM25，可选） | Elasticsearch（MySQL→ES 同步，BM25 检索兜底） |
 | Embedding | DashScope `text-embedding-v4`（1024 维） |
-| LLM 推理（云端） | DashScope（qwen-turbo、qwen3-rerank 等） |
+| LLM 推理（云端） | DashScope（qwen-plus、qwen3-rerank 等） |
 | LLM 推理（本地） | Ollama（DeepSeek-R1、Qwen3-VL、自定义模型） |
 | Agent 编排 | LangGraph `StateGraph`、LangChain |
 | 跨 Agent 通信 | Google A2A Protocol、Pydantic 强类型 |
