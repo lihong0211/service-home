@@ -6,6 +6,7 @@ MOSS-TTS-Nano 直接集成（ONNX 后端）
 from __future__ import annotations
 
 import os
+import gc
 import tempfile
 import threading
 from io import BytesIO
@@ -16,27 +17,38 @@ import anyio
 from fastapi import Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from utils.idle_resource import IdleResource
+
 # ── 单例 ──────────────────────────────────────────────────────────────────────
 _runtime = None
 _runtime_error: Optional[str] = None
-_init_lock = threading.Lock()
+_init_lock = threading.RLock()
+
+
+def _unload_runtime() -> None:
+    global _runtime
+    if _runtime is not None:
+        _runtime = None
+        gc.collect()
+
+
+_idle = IdleResource(
+    _unload_runtime,
+    timeout=float(os.getenv("LOCAL_MODEL_IDLE_SECONDS", "300")),
+    lock=_init_lock,
+)
 
 
 def _get_runtime():
     """懒加载 OnnxTtsRuntime 单例（线程安全，自动下载 ONNX 模型）"""
     global _runtime, _runtime_error
-    if _runtime is not None:
-        return _runtime
-    if _runtime_error is not None:
-        raise RuntimeError(_runtime_error)
     with _init_lock:
         if _runtime is not None:
             return _runtime
-        if _runtime_error is not None:
-            raise RuntimeError(_runtime_error)
         try:
             from onnx_tts_runtime import OnnxTtsRuntime  # pip install -e MOSS-TTS-Nano/
             _runtime = OnnxTtsRuntime(thread_count=os.cpu_count() or 4)
+            _runtime_error = None
         except ImportError:
             _runtime_error = (
                 "MOSS-TTS-Nano 未安装。请运行：\n"
@@ -52,9 +64,10 @@ def _get_runtime():
 
 
 def preload() -> None:
-    """在 FastAPI lifespan 后台预热（首次调用会下载 ONNX 模型，约 400MB）"""
+    """按需手动预热；应用启动时不再调用，预热后也会空闲释放。"""
     try:
-        _get_runtime()
+        with _idle.use():
+            _get_runtime()
         print("[MOSS-TTS] ONNX 模型加载完成", flush=True)
     except Exception as e:
         print(f"[MOSS-TTS] 预热失败（将在首次请求时重试）: {e}", flush=True)
@@ -63,6 +76,12 @@ def preload() -> None:
 # ── 推理（同步，跑在线程池里） ────────────────────────────────────────────────
 
 def _do_synthesize(text: str, prompt_audio_path: Optional[str]) -> bytes:
+    # 保护范围在线程内，客户端断开也不会提前卸载仍在推理的模型。
+    with _idle.use():
+        return _synthesize_loaded(text, prompt_audio_path)
+
+
+def _synthesize_loaded(text: str, prompt_audio_path: Optional[str]) -> bytes:
     import wave
     import numpy as np
 
@@ -145,7 +164,6 @@ async def moss_tts_speech_api(request: Request):
         # CPU 推理在线程池执行，不阻塞事件循环
         wav_bytes = await anyio.to_thread.run_sync(
             lambda: _do_synthesize(text, prompt_tmp),
-            cancellable=True,
         )
 
         return StreamingResponse(

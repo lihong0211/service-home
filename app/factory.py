@@ -68,22 +68,18 @@ async def lifespan(app: FastAPI):
             )
             print(f"[BG] {label} started", flush=True)
 
-    # MOSS-TTS-Nano ONNX 模型后台预热（如未安装则静默跳过）
-    import concurrent.futures
-    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="moss-tts-warmup")
-    executor.submit(_warmup_moss_tts)
-
-    yield
-
-    executor.shutdown(wait=False)
-
-
-def _warmup_moss_tts() -> None:
     try:
-        from service.ai.media.moss_tts import preload
-        preload()
-    except Exception:
-        pass
+        # 本地模型仅在首次请求时加载，避免空闲服务预先占用模型内存。
+        yield
+    finally:
+        # 不为清理而导入未使用的模型模块；正在推理时 IdleResource 会保留模型。
+        for name in (
+            "service.ai.media.moss_tts",
+            "service.ai.finetuning.finetuning",
+        ):
+            module = sys.modules.get(name)
+            if module is not None:
+                module._idle.unload()
 
 
 def _http_exception_payload(exc: HTTPException) -> dict:

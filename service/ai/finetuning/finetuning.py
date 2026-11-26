@@ -6,7 +6,10 @@
 
 import os
 import json
+import gc
+import sys
 import threading
+from contextlib import closing
 from queue import Queue
 from pathlib import Path
 
@@ -14,11 +17,34 @@ from fastapi import Request
 from fastapi.responses import StreamingResponse
 
 from utils.http_body import is_json_request
+from utils.idle_resource import IdleResource
 
 # 懒加载：首次调用时再 import 大依赖
-_model_tokenizer_lock = threading.Lock()
+_model_tokenizer_lock = threading.RLock()
 _model_tokenizer = {}  # lora_type -> (lora_model, tokenizer)
 _base_model_tokenizer = {}  # lora_type -> (base_model, tokenizer)，用于对比输出（legal 用 Base，其余用 Instruct）
+
+
+def _unload_models():
+    if not (_model_tokenizer or _base_model_tokenizer):
+        return
+    _model_tokenizer.clear()
+    _base_model_tokenizer.clear()
+    gc.collect()
+    # 清理不能为此首次导入 torch；先释放模型引用，再归还分配器缓存。
+    torch = sys.modules.get("torch")
+    if torch is not None:
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+            torch.mps.empty_cache()
+
+
+_idle = IdleResource(
+    _unload_models,
+    timeout=float(os.getenv("LOCAL_MODEL_IDLE_SECONDS", "300")),
+    lock=_model_tokenizer_lock,
+)
 
 # 默认使用 1.5B + 医疗 LoRA 作为前端问答基础（轻量、响应快）
 _DEFAULT_MODEL_NAME = "Qwen2.5-1.5B-Instruct"
@@ -324,44 +350,55 @@ def chat(messages, stream=False, options=None, lora_type="medical"):
     :param lora_type: "medical" | "legal"，选择医疗或法律 LoRA
     :return: stream=False 时返回完整 content 字符串；stream=True 时返回生成器，yield 文本块。
     """
-    model, tokenizer = get_model(lora_type=lora_type)
-    prompt = _prompt_for_sft_lora(lora_type, messages, tokenizer=tokenizer)
-    if prompt is None:
-        prompt = _messages_to_input(messages, tokenizer)
-    gen_kw = _gen_kwargs(options, tokenizer)
+    with _idle.use():
+        model, tokenizer = get_model(lora_type=lora_type)
+        prompt = _prompt_for_sft_lora(lora_type, messages, tokenizer=tokenizer)
+        if prompt is None:
+            prompt = _messages_to_input(messages, tokenizer)
+        gen_kw = _gen_kwargs(options, tokenizer)
 
-    import torch
+        import torch
 
-    enc = tokenizer(prompt, return_tensors="pt")
-    enc = {k: v.to(model.device) for k, v in enc.items() if k != "token_type_ids"}
+        enc = tokenizer(prompt, return_tensors="pt")
+        enc = {k: v.to(model.device) for k, v in enc.items() if k != "token_type_ids"}
 
-    if stream:
-        from transformers import TextIteratorStreamer
+        if stream:
+            from transformers import TextIteratorStreamer
 
-        streamer = TextIteratorStreamer(
-            tokenizer, skip_prompt=True, skip_special_tokens=True
-        )
-        gen_kw["streamer"] = streamer
-        gen_kw["max_new_tokens"] = gen_kw.get("max_new_tokens", 512)
+            streamer = TextIteratorStreamer(
+                tokenizer, skip_prompt=True, skip_special_tokens=True
+            )
+            gen_kw["streamer"] = streamer
+            gen_kw["max_new_tokens"] = gen_kw.get("max_new_tokens", 512)
+            errors = []
 
-        def generate_in_thread():
-            with torch.no_grad():
-                model.generate(**enc, **gen_kw)
+            def generate_in_thread():
+                try:
+                    with torch.no_grad():
+                        model.generate(**enc, **gen_kw)
+                except Exception as exc:
+                    errors.append(exc)
+                    streamer.end()
 
-        t = threading.Thread(target=generate_in_thread)
-        t.start()
-        for piece in streamer:
-            yield piece
-        t.join()
-        return
-    text = _run_one_model(model, tokenizer, prompt, gen_kw)
-    yield text
+            t = threading.Thread(target=generate_in_thread)
+            t.start()
+            try:
+                for piece in streamer:
+                    yield piece
+            finally:
+                # 断开连接也等生成线程退出，IdleResource 才能开始空闲计时。
+                t.join()
+            if errors:
+                raise errors[0]
+            return
+        text = _run_one_model(model, tokenizer, prompt, gen_kw)
+        yield text
 
 
-def chat_sync(messages, options=None):
+def chat_sync(messages, options=None, lora_type="medical"):
     """非流式：返回完整回复字符串（仅 LoRA 模型）。"""
-    gen = chat(messages, stream=False, options=options)
-    return next(gen, "")
+    with closing(chat(messages, stream=False, options=options, lora_type=lora_type)) as gen:
+        return next(gen, "")
 
 
 def chat_sync_compare(messages, options=None, lora_type="medical"):
@@ -370,15 +407,16 @@ def chat_sync_compare(messages, options=None, lora_type="medical"):
     :param lora_type: "medical" | "legal"
     :return: {"base": "基座回复", "lora": "LoRA 回复"}
     """
-    lora_model, tokenizer = get_model(lora_type=lora_type)
-    base_model, _ = get_base_model(lora_type=lora_type)
-    prompt = _prompt_for_sft_lora(lora_type, messages, tokenizer=tokenizer)
-    if prompt is None:
-        prompt = _messages_to_input(messages, tokenizer)
-    gen_kw = _gen_kwargs(options, tokenizer)
-    base_text = _run_one_model(base_model, tokenizer, prompt, gen_kw)
-    lora_text = _run_one_model(lora_model, tokenizer, prompt, gen_kw)
-    return {"base": base_text, "lora": lora_text}
+    with _idle.use():
+        lora_model, tokenizer = get_model(lora_type=lora_type)
+        base_model, _ = get_base_model(lora_type=lora_type)
+        prompt = _prompt_for_sft_lora(lora_type, messages, tokenizer=tokenizer)
+        if prompt is None:
+            prompt = _messages_to_input(messages, tokenizer)
+        gen_kw = _gen_kwargs(options, tokenizer)
+        base_text = _run_one_model(base_model, tokenizer, prompt, gen_kw)
+        lora_text = _run_one_model(lora_model, tokenizer, prompt, gen_kw)
+        return {"base": base_text, "lora": lora_text}
 
 
 def chat_stream(messages, options=None, lora_type="medical"):
@@ -392,75 +430,85 @@ def chat_stream_compare(messages, options=None, lora_type="medical"):
     前端可同时往两栏追加内容。
     :param lora_type: "medical" | "legal"
     """
-    import torch
-    from transformers import TextIteratorStreamer
+    with _idle.use():
+        import torch
+        from transformers import TextIteratorStreamer
 
-    base_model, tokenizer = get_base_model(lora_type=lora_type)
-    lora_model, _ = get_model(lora_type=lora_type)
-    prompt = _prompt_for_sft_lora(lora_type, messages)
-    if prompt is None:
-        prompt = _messages_to_input(messages, tokenizer)
-    gen_kw = _gen_kwargs(options, tokenizer)
-    gen_kw["max_new_tokens"] = gen_kw.get("max_new_tokens", 512)
+        base_model, tokenizer = get_base_model(lora_type=lora_type)
+        lora_model, _ = get_model(lora_type=lora_type)
+        prompt = _prompt_for_sft_lora(lora_type, messages)
+        if prompt is None:
+            prompt = _messages_to_input(messages, tokenizer)
+        gen_kw = _gen_kwargs(options, tokenizer)
+        gen_kw["max_new_tokens"] = gen_kw.get("max_new_tokens", 512)
 
-    def make_enc(device):
-        enc = tokenizer(prompt, return_tensors="pt")
-        enc = {k: v.to(device) for k, v in enc.items() if k != "token_type_ids"}
-        return enc
+        def make_enc(device):
+            enc = tokenizer(prompt, return_tensors="pt")
+            enc = {k: v.to(device) for k, v in enc.items() if k != "token_type_ids"}
+            return enc
 
-    enc_base = make_enc(base_model.device)
-    enc_lora = make_enc(lora_model.device)
-    base_streamer = TextIteratorStreamer(
-        tokenizer, skip_prompt=True, skip_special_tokens=True
-    )
-    lora_streamer = TextIteratorStreamer(
-        tokenizer, skip_prompt=True, skip_special_tokens=True
-    )
-    shared = Queue()
+        enc_base = make_enc(base_model.device)
+        enc_lora = make_enc(lora_model.device)
+        base_streamer = TextIteratorStreamer(
+            tokenizer, skip_prompt=True, skip_special_tokens=True
+        )
+        lora_streamer = TextIteratorStreamer(
+            tokenizer, skip_prompt=True, skip_special_tokens=True
+        )
+        shared = Queue()
+        errors = []
 
-    def run_base():
-        with torch.no_grad():
-            base_model.generate(**enc_base, streamer=base_streamer, **gen_kw)
+        def run_base():
+            try:
+                with torch.no_grad():
+                    base_model.generate(**enc_base, streamer=base_streamer, **gen_kw)
+            except Exception as exc:
+                errors.append(exc)
+                base_streamer.end()
 
-    def run_lora():
-        with torch.no_grad():
-            lora_model.generate(**enc_lora, streamer=lora_streamer, **gen_kw)
+        def run_lora():
+            try:
+                with torch.no_grad():
+                    lora_model.generate(**enc_lora, streamer=lora_streamer, **gen_kw)
+            except Exception as exc:
+                errors.append(exc)
+                lora_streamer.end()
 
-    def consume_base():
-        for chunk in base_streamer:
-            shared.put(("base", chunk))
-        shared.put(("base", None))
+        def consume_base():
+            for chunk in base_streamer:
+                shared.put(("base", chunk))
+            shared.put(("base", None))
 
-    def consume_lora():
-        for chunk in lora_streamer:
-            shared.put(("lora", chunk))
-        shared.put(("lora", None))
+        def consume_lora():
+            for chunk in lora_streamer:
+                shared.put(("lora", chunk))
+            shared.put(("lora", None))
 
-    t_base = threading.Thread(target=run_base)
-    t_lora = threading.Thread(target=run_lora)
-    t_cbase = threading.Thread(target=consume_base)
-    t_clora = threading.Thread(target=consume_lora)
-    t_base.start()
-    t_lora.start()
-    t_cbase.start()
-    t_clora.start()
-
-    base_done = lora_done = False
-    while not (base_done and lora_done):
-        source, chunk = shared.get()
-        if chunk is None:
-            if source == "base":
-                base_done = True
-            else:
-                lora_done = True
-            yield (source, None)
-            continue
-        yield (source, chunk)
-
-    t_base.join()
-    t_lora.join()
-    t_cbase.join()
-    t_clora.join()
+        t_base = threading.Thread(target=run_base)
+        t_lora = threading.Thread(target=run_lora)
+        t_cbase = threading.Thread(target=consume_base)
+        t_clora = threading.Thread(target=consume_lora)
+        started = []
+        try:
+            for thread in (t_base, t_lora, t_cbase, t_clora):
+                thread.start()
+                started.append(thread)
+            base_done = lora_done = False
+            while not (base_done and lora_done):
+                source, chunk = shared.get()
+                if chunk is None:
+                    if source == "base":
+                        base_done = True
+                    else:
+                        lora_done = True
+                    yield (source, None)
+                    continue
+                yield (source, chunk)
+        finally:
+            for thread in started:
+                thread.join()
+        if errors:
+            raise errors[0]
 
 
 # 前端「选择 LORA 模型」列表：id 用于请求体 lora/model_type，name/tag 用于展示
@@ -549,8 +597,11 @@ async def finetuning_chat_api(request: Request):
                     "Access-Control-Allow-Origin": "*",
                 },
             )
-        # 非流式：同时返回基座与 LoRA 两种回复，便于对比
-        result = chat_sync_compare(messages, options=options, lora_type=lora_type)
+        # 仅显式开启对比才加载第二份基座模型。
+        if compare:
+            result = chat_sync_compare(messages, options=options, lora_type=lora_type)
+        else:
+            result = {"base": "", "lora": chat_sync(messages, options=options, lora_type=lora_type)}
         _, lora_path_used = _get_paths(lora_type)
         return {
             "code": 0,
